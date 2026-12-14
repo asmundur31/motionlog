@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MotionLog – Your own server</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icon.png">
+<style>code, pre { font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; } pre { overflow-x: auto; padding: 12px; border-radius: 10px; background: rgba(127,127,127,.12); }</style>
+</head>
+<body>
+<p><a href="index.html">‹ MotionLog</a></p>
+<h1>Your own server</h1>
+<p class="lead">Optional: MotionLog can also send recordings to a server you run.</p>
+
+<p>Add the server in MotionLog under Settings › Server: its address (for example <code>https://example.com/motionlog/</code>) and, if it needs one, a token. When you save recordings, tick <em>Save to Server</em>. The app sends each recording's raw file exactly as the sensor stored it, and erases the sensor only after the server has confirmed every byte.</p>
+<p>Use <code>https</code>. Plain <code>http</code> works only for addresses on your local network. The server only needs to be reachable from the phone, for example over a VPN; it does not have to be on the internet.</p>
+
+<h2>API</h2>
+<p>Paths are relative to the address you enter. With a token, every request has the header <code>Authorization: Bearer &lt;token&gt;</code>; answer 401 or 403 to refuse it.</p>
+
+<h3><code>GET health</code></h3>
+<p>Any 2xx answer means the server is there. MotionLog asks when it starts and when you save the server.</p>
+
+<h3><code>POST sessions/sbem</code></h3>
+<p>One upload per sensor per save, as <code>multipart/form-data</code>:</p>
+<ul>
+<li><code>sensor_id</code>: the sensor's serial number.</li>
+<li><code>upload_id</code>: a UUID chosen by the app. A retry of the same upload has the same id, so you can return what you stored the first time instead of storing it twice.</li>
+<li><code>timezone</code>: the phone's time zone, e.g. <code>Europe/Stockholm</code>.</li>
+<li><code>files</code>: one or more files named <code>recording-&lt;n&gt;.sbem</code>, the sensor's raw logs (Movesense SBEM format).</li>
+</ul>
+<p>Reply with 2xx and JSON listing every file as you stored it (read back from your disk), so the app can compare size and SHA-256 with what it sent:</p>
+<pre>{
+  "files": [
+    {"name": "recording-1.sbem", "bytes": 26424, "sha256": "5f1c…"}
+  ],
+  "session": {"id": "42", "source_name": "Training 14 Dec 09:30"}
+}</pre>
+<p><code>session</code> is optional; its name is shown in the app. A file missing from the reply, or with another size or SHA-256, counts as not uploaded, and the sensor is not erased.</p>
+
+<h2>Athletes (optional)</h2>
+<p>A server that keeps athletes (like TeamGymLoad) also answers these. MotionLog then asks, when saving, who wore the sensor, where it was worn and whether the athlete had pain, and adds <code>athlete</code>, <code>location</code> and <code>pain</code> to the upload. Such a server receives only recordings with accelerometer and gyroscope.</p>
+<ul>
+<li><code>GET athletes</code> → <code>[{"id": "asi", "name": "Ási"}]</code>. Answer 404 if your server has no athletes.</li>
+<li><code>GET sensor-locations</code> → <code>[{"id": "lower_back", "label": "Lower back"}]</code></li>
+<li><code>GET athletes/&lt;id&gt;/sensor-locations</code> → <code>{"&lt;sensor serial&gt;": "lower_back"}</code>, each sensor's last location, to pre-fill the choice.</li>
+<li><code>pain</code> in the upload: <code>{"had_pain": true, "parts": {"right_knee": 6}}</code>, intensities 1–10, body parts: head, neck, chest, upper_back, abdomen, lower_back, and left_/right_ shoulder, upper_arm, elbow, forearm, wrist, hand, hip, thigh, knee, lower_leg, ankle, foot.</li>
+</ul>
+</body>
+</html>
